@@ -8,7 +8,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 
 @Entity 
-@Table(name = "urlShortener")
+@Table(name = "url_shortener")
 public class UrlMapping {
 
     @Id 

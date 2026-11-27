@@ -1,12 +1,6 @@
 
  use Ldata;
 
-drop table if exists click_events;
-drop table if exists temp_emails;
-drop table if exists url_shortener;
-drop table if exists employees;
-drop table if exists users;
-
  create table if not exists users(
 	user_name varchar(20),
 	user_id int auto_increment primary key,
@@ -53,5 +47,4 @@ drop table if exists users;
         FOREIGN KEY (short_url)
         REFERENCES url_shortener(short_url)
 ) ENGINE=InnoDB;
-
 
