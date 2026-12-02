@@ -50,4 +50,5 @@ public class InputValidator {
         return email.matches(emailRegex);
     }
 
+
 }
