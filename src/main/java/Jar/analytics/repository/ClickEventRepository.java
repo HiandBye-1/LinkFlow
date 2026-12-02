@@ -7,16 +7,32 @@ import org.springframework.data.repository.query.Param;
 import java.time.Instant;
 import java.util.List;
 import Jar.analytics.repository.projection.DailyClickProjection;
+import Jar.analytics.repository.projection.ReferrerClickProjection;
 
 public interface ClickEventRepository extends JpaRepository<ClickEvent, Long> {
     long countByShortUrl(String shortUrl);
-    @Query(value = "    SELECT DATE(clicked_at) AS clickDate, COUNT(*) AS clicks\n" + //
+
+    @Query(value = "    SELECT DATE(clicked_at) AS clickDate, COUNT(*) AS clicks\n" + 
                 "    FROM click_events\n" + 
                 "    WHERE short_url = :shortUrl\n" + 
-                "      AND clicked_at >= :startDate\n" + 
+                "      AND clicked_at >= :startDate AND clicked_at < :endDate\n" + //open ended time range
                 "    GROUP BY DATE(clicked_at)\n" + 
                 "    ORDER BY DATE(clicked_at) ASC", nativeQuery= true)
 
-    List<DailyClickProjection> findDailyClicks(@Param("shortUrl") String shortUrl, @Param("startDate") Instant startDate);
+    List<DailyClickProjection> findDailyClicks(@Param("shortUrl") String shortUrl, @Param("startDate") Instant startDate, @Param("endDate") Instant endDate);
+
+    @Query(value = "SELECT COALESCE(NULLIF(referrer, ''), 'Direct / Unknown') AS referrer, "+
+                    "COUNT(*) AS clicks "+
+                    "FROM click_events "+
+                    "WHERE short_url = :shortUrl "+
+                    "GROUP BY COALESCE(NULLIF(referrer, ''), 'Direct / Unknown') "+
+                    "ORDER BY clicks DESC, referrer ASC "+
+                    "LIMIT 5 ", nativeQuery = true)
+    List<ReferrerClickProjection> findTopReferrers(@Param("shortUrl") String shortUrl);
+
+    @Query(value = "SELECT MAX(clicked_at) "+
+                   "FROM click_events "+
+                   "WHERE short_url = :shortUrl;", nativeQuery = true)
+    Instant findLatestClick(@Param("shortUrl") String shortUrl);
 
 }

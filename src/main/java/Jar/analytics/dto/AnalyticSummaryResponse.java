@@ -1,41 +1,22 @@
 package Jar.analytics.dto;
-import java.time.Instant;
 import java.util.List;
 
+import com.fasterxml.jackson.annotation.JsonPropertyOrder;
+
+@JsonPropertyOrder({"summary", "topReferrers", "dailyClicks"})
 public class AnalyticSummaryResponse {
-    private final String shortUrl;
-    private final long totalClicks;
-    private final Instant periodStart;
-    private final Instant periodEnd;
+    private final SummaryMetricsResponse summary;
     private final List<DailyClickResponse> dailyClicks;
     private final List<ReferrerClickResponse> topReferrers;
-    private final Instant latestClickAt;
 
-    public AnalyticSummaryResponse(String shortUrl, long totalClicks, Instant periodStart, Instant periodEnd, List<DailyClickResponse> dailyClicks, List<ReferrerClickResponse> topReferrers, Instant latestClickAt) {
-        this.shortUrl = shortUrl;
-        this.totalClicks = totalClicks;
-        this.periodStart = periodStart;
-        this.periodEnd = periodEnd;
+    
+    public AnalyticSummaryResponse(List<DailyClickResponse> dailyClicks, List<ReferrerClickResponse> topReferrers, SummaryMetricsResponse summary) {
         this.dailyClicks = dailyClicks;
         this.topReferrers = topReferrers;
-        this.latestClickAt = latestClickAt;
+        this.summary = summary;
+
     }
 
-    public String getShortUrl() {
-        return shortUrl;
-    }
-
-    public long getTotalClicks() {
-        return totalClicks;
-    }
-
-    public Instant getPeriodStart() {
-        return periodStart;
-    }
-
-    public Instant getPeriodEnd() {
-        return periodEnd;
-    }
 
     public List<DailyClickResponse> getDailyClicks() {
         return dailyClicks;
@@ -45,9 +26,10 @@ public class AnalyticSummaryResponse {
         return topReferrers;
     }
 
-    public Instant getLatestClickAt() {
-        return latestClickAt;
+    public SummaryMetricsResponse getSummary() {
+        return summary;
     }
-    
+
+
 
 }
