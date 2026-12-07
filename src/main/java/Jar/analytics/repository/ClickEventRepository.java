@@ -30,9 +30,9 @@ public interface ClickEventRepository extends JpaRepository<ClickEvent, Long> {
                     "LIMIT 5 ", nativeQuery = true)
     List<ReferrerClickProjection> findTopReferrers(@Param("shortUrl") String shortUrl);
 
-    @Query(value = "SELECT MAX(clicked_at) "+
-                   "FROM click_events "+
-                   "WHERE short_url = :shortUrl;", nativeQuery = true)
+    @Query(value = "SELECT MAX(c.clickedAt) "+
+                   "FROM ClickEvent c "+
+                   "WHERE c.shortUrl = :shortUrl")
     Instant findLatestClick(@Param("shortUrl") String shortUrl);
 
 }

@@ -13,6 +13,9 @@ import org.springframework.http.HttpMethod;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
+import Jar.dto.ErrorResponse;
+import tools.jackson.databind.json.JsonMapper;
+
 
 @Configuration
 @EnableMethodSecurity
@@ -25,13 +28,16 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilter(HttpSecurity http, 
                                               DaoAuthenticationProvider provider,
-                                              SecurityContextRepository securityContextRepository) throws Exception {
+                                              SecurityContextRepository securityContextRepository,
+                                              JsonMapper jsonMapper) throws Exception {
+
         http.authorizeHttpRequests(rules -> {rules.requestMatchers(HttpMethod.POST, "/user/register").permitAll(); //for the @post none restricted access
                                              rules.requestMatchers(HttpMethod.GET, "/csrf").permitAll();//csrf code for postman
                                              rules.requestMatchers(HttpMethod.GET, "/r/**").permitAll();
                                              rules.requestMatchers(HttpMethod.POST, "/user/login").permitAll();//for the @post none restricted access
                                              rules.anyRequest().authenticated();
                                             });
+
         http.securityContext(context -> context.securityContextRepository(securityContextRepository));//use this repo for retrieving and saving
         
         http.logout(logout -> logout.logoutUrl("/logout")
@@ -42,6 +48,17 @@ public class SecurityConfig {
                     
                     );
 
+        http.exceptionHandling(ex -> ex.authenticationEntryPoint((request, response, authException) -> {
+            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+            response.setContentType("application/json");
+
+            ErrorResponse errorResponse = new ErrorResponse(HttpServletResponse.SC_UNAUTHORIZED, "UNAUTHORIZED", "You are not logged in");
+
+            jsonMapper.writeValue(response.getWriter(), errorResponse);
+            
+            })
+            );
+   
         return http.authenticationProvider(provider).build();//build the security chain starting from DAO
     }
 
