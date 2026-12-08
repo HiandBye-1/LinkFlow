@@ -13,17 +13,21 @@ import Jar.url.entities.UrlMapping;
 import java.util.Optional;
 import org.springframework.security.access.AccessDeniedException;
 import Jar.exception.ShortCodeNotFoundException;
-
+import Jar.InputValidator.InputValidator;
 @Service
 public class AnalyticService {
     private final ClickEventRepository clickEventRepository;
     private final UrlMappingRepository urlMappingRepository;
-
+    private final InputValidator inputValidator;
+    
 
     public AnalyticService(ClickEventRepository clickEventRepository,
-                            UrlMappingRepository urlMappingRepository) {
+                            UrlMappingRepository urlMappingRepository,
+                            InputValidator inputValidator
+                            ){
         this.clickEventRepository = clickEventRepository;
         this.urlMappingRepository = urlMappingRepository;
+        this.inputValidator = inputValidator;
 
     }
     
@@ -32,19 +36,9 @@ public class AnalyticService {
         Instant startDate = endDate.minus(30, ChronoUnit.DAYS);
 
         //verify shortUrl, verify link
-        CustomUserDetails user = (CustomUserDetails) SecurityContextHolder.getContext().getAuthentication().getPrincipal();//get current user
-
-        Optional<UrlMapping> urlMapping = urlMappingRepository.findByShortUrl(shortUrl); 
-        if( urlMapping.isEmpty()) throw new ShortCodeNotFoundException("Url link not found");
-
-
-        int id = urlMapping.get().getOwner().getId();
-        if(user.getUserId() != id) throw new AccessDeniedException("Please request access from the owner");
-
-
-            
-
+        validateUserAccess(shortUrl);
         //after validation
+
         long totalClicks = clickEventRepository.countByShortUrl(shortUrl);
         Instant latestClickAt = clickEventRepository.findLatestClick(shortUrl);
 
@@ -58,4 +52,29 @@ public class AnalyticService {
         return response;
 
     }
+
+    public ClickHistoryResponse getClickHistory(String shortUrl, int page, int size) {
+        if(!inputValidator.isValidPageAndSize(page, size)) {
+            throw new IllegalArgumentException("Page must be non-negative and size must be between 1 and 50");
+        }
+        
+        //verify shortUrl, verify link
+        validateUserAccess(shortUrl);
+        //after validation
+
+        //to be continued: implement pagination for click history
+
+    }
+
+    private void validateUserAccess(String shortUrl) {
+        CustomUserDetails user = (CustomUserDetails) SecurityContextHolder.getContext().getAuthentication().getPrincipal();//get current user
+
+        Optional<UrlMapping> urlMapping = urlMappingRepository.findByShortUrl(shortUrl); 
+        if( urlMapping.isEmpty()) throw new ShortCodeNotFoundException("Url link not found");
+
+
+        int id = urlMapping.get().getOwner().getId();
+        if(user.getUserId() != id) throw new AccessDeniedException("Please request access from the owner");
+    }
+
 }

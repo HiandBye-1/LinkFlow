@@ -8,7 +8,9 @@ import java.time.Instant;
 import java.util.List;
 import Jar.analytics.repository.projection.DailyClickProjection;
 import Jar.analytics.repository.projection.ReferrerClickProjection;
-
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Page;
+import Jar.analytics.repository.projection.ClickDetailsProjection;
 public interface ClickEventRepository extends JpaRepository<ClickEvent, Long> {
     long countByShortUrl(String shortUrl);
 
@@ -34,5 +36,8 @@ public interface ClickEventRepository extends JpaRepository<ClickEvent, Long> {
                    "FROM ClickEvent c "+
                    "WHERE c.shortUrl = :shortUrl")
     Instant findLatestClick(@Param("shortUrl") String shortUrl);
+    
+    ////////////// for detailed click history
+    Page<ClickDetailsProjection> findByShortUrl(String shortUrl, Pageable pageable);
 
 }

@@ -50,5 +50,9 @@ public class InputValidator {
         return email.matches(emailRegex);
     }
 
+    public boolean isValidPageAndSize(int page, int size) {
+        return page >= 0 && size > 0 && size <= 50;
+    }
+
 
 }
