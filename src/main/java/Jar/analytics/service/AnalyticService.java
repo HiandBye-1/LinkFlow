@@ -14,6 +14,14 @@ import java.util.Optional;
 import org.springframework.security.access.AccessDeniedException;
 import Jar.exception.ShortCodeNotFoundException;
 import Jar.InputValidator.InputValidator;
+
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Page;
+import Jar.analytics.repository.projection.ClickDetailsProjection;
+
+
 @Service
 public class AnalyticService {
     private final ClickEventRepository clickEventRepository;
@@ -55,15 +63,21 @@ public class AnalyticService {
 
     public ClickHistoryResponse getClickHistory(String shortUrl, int page, int size) {
         if(!inputValidator.isValidPageAndSize(page, size)) {
-            throw new IllegalArgumentException("Page must be non-negative and size must be between 1 and 50");
+            throw new IllegalArgumentException("Page must be at least 1 and size must be between 1 and 50");
         }
         
         //verify shortUrl, verify link
         validateUserAccess(shortUrl);
         //after validation
 
-        //to be continued: implement pagination for click history
+        Pageable pageable = PageRequest.of(page - 1, size, Sort.by("clickedAt", "id").descending());
+        
+        Page<ClickDetailsProjection> clickDetailsPage = clickEventRepository.findByShortUrl(shortUrl, pageable);
 
+        List<ClickDetailResponse> clickDetails = clickDetailsPage.getContent().stream().map(c -> new ClickDetailResponse(c.getClickedAt(), c.getReferrer(), c.getUserAgent())).toList();
+        ClickHistoryResponse response = new ClickHistoryResponse(shortUrl, clickDetails, clickDetailsPage.getTotalElements(), clickDetailsPage.getTotalPages(), clickDetailsPage.getNumber() + 1, clickDetailsPage.getSize());
+        
+        return response;
     }
 
     private void validateUserAccess(String shortUrl) {

@@ -51,7 +51,7 @@ public class InputValidator {
     }
 
     public boolean isValidPageAndSize(int page, int size) {
-        return page >= 0 && size > 0 && size <= 50;
+        return page >= 1 && size > 0 && size <= 50;
     }
 
 
