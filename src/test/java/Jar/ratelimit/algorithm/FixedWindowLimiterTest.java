@@ -259,4 +259,32 @@ class FixedWindowLimiterTest {
         assertEquals("2", redis.opsForValue().get(minute));
         assertEquals("5", redis.opsForValue().get(hour));
     }
+
+    @Test
+    void shouldNotModifyCountersWhenStoredCounterIsInvalid() {
+
+        setPolicies(
+            new FixedWindowPolicy(2, 60),
+            new FixedWindowPolicy(5, 3600),
+            new FixedWindowPolicy(20, 7200)
+        );
+
+        String first = key(60);
+        String second = key(3600);
+        String third = key(7200);
+
+        redis.opsForValue().set(first, "1", Duration.ofSeconds(60));
+        redis.opsForValue().set(second, "3", Duration.ofSeconds(3600));
+        redis.opsForValue().set(third, "4.5", Duration.ofSeconds(7200));
+
+        // Expect an exception because the third counter is invalid.
+        assertThrows(RuntimeException.class, () -> request());
+
+        // Verify that no counter was modified.
+        assertAll(
+            () -> assertEquals("1", redis.opsForValue().get(first)),
+            () -> assertEquals("3", redis.opsForValue().get(second)),
+            () -> assertEquals("4.5", redis.opsForValue().get(third))
+        );
+}
 }

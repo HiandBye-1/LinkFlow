@@ -25,15 +25,23 @@ public class FixedWindowLimiter implements RateLimiter {
     private static final String FIXED_WINDOW_SCRIPT = """
                 local maxRetry = 0
                 local rejected = false
+                local keysToRepair = {}
 
                 for i = 1, #KEYS do
                     local limit = tonumber(ARGV[2 * i - 1])
-                    local count = tonumber(redis.call('GET', KEYS[i]) or "0")
+                    local rawCount = redis.call('GET', KEYS[i]) or "0"
+
+                    if rawCount ~= "0" and not string.match(rawCount, "^[1-9][0-9]*$") then
+                        return redis.error_reply("ERR Invalid rate limit counter")
+                    end
+
+                    local count = tonumber(rawCount)
+
                     local ttl = redis.call('TTL', KEYS[i])
                     local duration = tonumber(ARGV[2 * i])
 
                     if ttl == -1 then
-                        redis.call('EXPIRE', KEYS[i], duration)
+                        table.insert(keysToRepair, i)
                         ttl = duration
                     end
 
@@ -41,6 +49,11 @@ public class FixedWindowLimiter implements RateLimiter {
                         rejected = true
                         maxRetry = math.max(maxRetry, ttl)
                     end
+                end
+
+                for _, i in ipairs(keysToRepair) do
+                    local duration = tonumber(ARGV[2 * i])
+                    redis.call('EXPIRE', KEYS[i], duration)
                 end
 
                 if rejected then
