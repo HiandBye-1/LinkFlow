@@ -7,5 +7,7 @@ public enum RateLimitType {
     OTP_VERIFY,
     URL_SHORTEN,
     REDIRECT,
-    ANALYTICS
+    ANALYTICS,
+    PROFILE,
+    CSRF
 }

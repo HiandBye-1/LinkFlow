@@ -42,6 +42,9 @@ public class RateLimitPolicy {
         temp2.put(RateLimitType.URL_SHORTEN, new TokenBucketPolicy(5, 1, 10));
         temp2.put(RateLimitType.REDIRECT, new TokenBucketPolicy(30, 5, 1));
         temp2.put(RateLimitType.ANALYTICS, new TokenBucketPolicy(5, 1, 5));
+        temp2.put(RateLimitType.CSRF, new TokenBucketPolicy(10, 1, 2));
+        temp2.put(RateLimitType.PROFILE, new TokenBucketPolicy(10, 1, 2));
+    
         
         //copying all the infos into the main policies/maps
         fixedWindowPolicies = Map.copyOf(temp);
