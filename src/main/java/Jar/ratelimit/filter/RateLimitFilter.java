@@ -1,45 +1,121 @@
 package Jar.ratelimit.filter;
 
 import java.io.IOException;
-import java.util.Optional;
 
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import Jar.ratelimit.policy.RateLimitType;
 import Jar.ratelimit.service.RateLimitService;
+import Jar.security.dto.CustomUserDetails;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import tools.jackson.databind.json.JsonMapper;
+import org.springframework.security.core.Authentication;
+import Jar.ratelimit.dto.RateLimitResult;
+import Jar.dto.ErrorResponse;
+
 
 public class RateLimitFilter extends OncePerRequestFilter {
 
     private final RateLimitService service;
     private final JsonMapper mapper;
 
+
     public RateLimitFilter(RateLimitService service, JsonMapper mapper){
         this.service = service;
         this.mapper = mapper;
+
     }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain) throws ServletException, IOException {
-        //ex: POST /user/login
-
-        //path = /user/login
-        String path = request.getServletPath();
-        //method = POST
-        String method = request.getMethod();
 
 
+        RateLimitType type = resolveType(request);
+        //current endpoint is not include in rate limiting
+        if(type == null){
+            filterChain.doFilter(request, response);
+            return;
+        }
+
+        
+        String key = resolveKey(request, type);
+        if(key == null || key.isBlank()){
+            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+            return;
+        } 
+
+        //boolean and retryafterseconds
+        RateLimitResult result = service.checkRequest(key,type);
+        if(!result.allowed()){
+            response.setHeader("Retry-After",String.valueOf(result.retryAfterSeconds()));
+            response.setStatus(429);
+            response.setContentType("application/json");
+            ErrorResponse errorResponse = new ErrorResponse(429, "TOO_MANY_REQUESTS", "Too many requests. Please try again later");
+
+            mapper.writeValue(response.getWriter(), errorResponse);
+            return;
+        }
+
+
+
+        //continue the chain to controller for ex if passed
         filterChain.doFilter(request, response);
     }
 
-    private Optional<RateLimitType> resolveType(HttpServletRequest request){
+    //this methods can still be updated based on the enpoints
+    private String resolveKey(HttpServletRequest request, RateLimitType type){
+        if(type == RateLimitType.LOGIN || 
+            type == RateLimitType.REGISTER ||
+            type == RateLimitType.REDIRECT ||
+            type == RateLimitType.CSRF) return "ip:"+request.getRemoteAddr();
+        if(type == RateLimitType.PROFILE || 
+            type == RateLimitType.ANALYTICS ||
+            type == RateLimitType.URL_SHORTEN ||
+            type == RateLimitType.EMAIL_REQUEST||
+            type == RateLimitType.OTP_VERIFY){
+                Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+                if(authentication != null && authentication.isAuthenticated() && authentication.getPrincipal() instanceof CustomUserDetails){
+        
+                    CustomUserDetails user = (CustomUserDetails) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+                    return "userid:" + user.getUserId();
+                }
+        }
+
+        return null;
+    }
+
+
+    private RateLimitType resolveType(HttpServletRequest request){
         String path = request.getServletPath();
         String method = request.getMethod();
 
+        boolean isGetOrHead = method.equals("GET") || method.equals("HEAD");
+        boolean isPost = method.equals("POST");
+
+
+        if(isGetOrHead){//GET
+            if(path.equals("/user/profile")) return RateLimitType.PROFILE;
+            if(path.equals("/csrf")) return RateLimitType.CSRF;
+
+            //for GET /r/something
+            if(path.matches("/r/[^/]+")) return RateLimitType.REDIRECT;
+            //for GET /url/something/analytics/summary
+            //or
+            //for GET /url/something/analytics/clicks
+            if(path.matches("/url/[^/]+/analytics/(summary|clicks)")) return RateLimitType.ANALYTICS;
+        }
+
+        if(isPost){//POST
+            if(path.equals("/user/login")) return RateLimitType.LOGIN;
+            if(path.equals("/user/register")) return RateLimitType.REGISTER;
+            if(path.equals("/url/shorten")) return RateLimitType.URL_SHORTEN;
+            if(path.equals("/user/email/verify-request")) return RateLimitType.EMAIL_REQUEST;
+            if(path.equals("/user/email/verify")) return RateLimitType.OTP_VERIFY;
+        }
         
         return null;
     }
