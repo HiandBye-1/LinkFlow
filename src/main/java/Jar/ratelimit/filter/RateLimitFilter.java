@@ -44,7 +44,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
         
         String key = resolveKey(request, type);
         if(key == null || key.isBlank()){
-            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+            writeErrorResponse(response, 401, "UNAUTHENTICATED", "Authentication is required");
             return;
         } 
 
@@ -52,11 +52,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
         RateLimitResult result = service.checkRequest(key,type);
         if(!result.allowed()){
             response.setHeader("Retry-After",String.valueOf(result.retryAfterSeconds()));
-            response.setStatus(429);
-            response.setContentType("application/json");
-            ErrorResponse errorResponse = new ErrorResponse(429, "TOO_MANY_REQUESTS", "Too many requests. Please try again later");
-
-            mapper.writeValue(response.getWriter(), errorResponse);
+            writeErrorResponse(response, 429, "TOO_MANY_REQUESTS", "Too many requests, please try again later");
             return;
         }
 
@@ -118,6 +114,13 @@ public class RateLimitFilter extends OncePerRequestFilter {
         }
         
         return null;
+    }
+
+    private void writeErrorResponse(HttpServletResponse response, int status, String error, String message) throws IOException {
+        response.setStatus(status);
+        response.setContentType("application/json");
+        ErrorResponse errorResponse= new ErrorResponse(status, error, message);
+        mapper.writeValue(response.getWriter(), errorResponse);
     }
 
 

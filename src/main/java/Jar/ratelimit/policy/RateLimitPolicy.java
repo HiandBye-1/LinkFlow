@@ -15,6 +15,10 @@ public class RateLimitPolicy {
     //new EnumMap to let the map know all the key present for RateLimitType
     private final Map<RateLimitType, TokenBucketPolicy> tokenBucketPolicies;
 
+    private final Map<RateLimitType, FailurePolicy> failurePolicy;
+
+
+
     public RateLimitPolicy(){
         //policy set up for fixed window
        Map<RateLimitType, List<FixedWindowPolicy>> temp = new EnumMap<>(RateLimitType.class);
@@ -46,9 +50,24 @@ public class RateLimitPolicy {
         temp2.put(RateLimitType.PROFILE, new TokenBucketPolicy(10, 1, 2));
     
         
+        //
+        Map<RateLimitType, FailurePolicy> temp3 = new EnumMap<>(RateLimitType.class);
+        temp3.put(RateLimitType.LOGIN, FailurePolicy.LOCAL_FALLBACK);
+        temp3.put(RateLimitType.REGISTER, FailurePolicy.LOCAL_FALLBACK);
+        temp3.put(RateLimitType.EMAIL_REQUEST, FailurePolicy.FAIL_CLOSED);
+        temp3.put(RateLimitType.OTP_VERIFY, FailurePolicy.FAIL_CLOSED);
+        temp3.put(RateLimitType.URL_SHORTEN, FailurePolicy.LOCAL_FALLBACK);
+        temp3.put(RateLimitType.REDIRECT, FailurePolicy.FAIL_OPEN);
+        temp3.put(RateLimitType.ANALYTICS, FailurePolicy.LOCAL_FALLBACK);
+        temp3.put(RateLimitType.PROFILE, FailurePolicy.FAIL_OPEN);
+        temp3.put(RateLimitType.CSRF, FailurePolicy.FAIL_OPEN);
+
+
+
         //copying all the infos into the main policies/maps
         fixedWindowPolicies = Map.copyOf(temp);
         tokenBucketPolicies = Map.copyOf(temp2);
+        failurePolicy       = Map.copyOf(temp3);
 
         //validate whether all the endpoint in enum is validated in either rate limiting method or not
         validatePolicies();
@@ -66,6 +85,12 @@ public class RateLimitPolicy {
         return save;
     }
 
+    public FailurePolicy returnFailurePolicy(RateLimitType type){
+        FailurePolicy save = failurePolicy.get(type);
+        if(save == null) throw new IllegalStateException("This endpoint was not added for redis failure policy");
+        return save;
+    }
+
     public boolean isFixedWindow(RateLimitType type){
         return fixedWindowPolicies.containsKey(type);
     }
@@ -74,11 +99,18 @@ public class RateLimitPolicy {
         return tokenBucketPolicies.containsKey(type);
     }
 
+    public boolean hasFailurePolicy(RateLimitType type){
+        return failurePolicy.containsKey(type);
+    }
+
+
     private void validatePolicies(){
         for(RateLimitType type: RateLimitType.values()){
             boolean isToken = isTokenBucket(type);
             boolean isWindow = isFixedWindow(type);
+            boolean isFailurePolicy = hasFailurePolicy(type);
             if(isToken == isWindow) throw new IllegalStateException("Invalid rate limit configuration for: " + type);
+            if(!isFailurePolicy) throw new IllegalStateException("Missing Failure Policy for "+type);
         }
     }
 
