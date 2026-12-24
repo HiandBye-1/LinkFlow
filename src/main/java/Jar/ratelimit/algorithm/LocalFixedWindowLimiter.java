@@ -3,20 +3,79 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import org.springframework.stereotype.Component;
 
+import Jar.ratelimit.policy.FixedWindowPolicy;
 import Jar.ratelimit.policy.RateLimitPolicy;
 import Jar.ratelimit.policy.RateLimitType;
 import Jar.ratelimit.dto.RateLimitResult;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.TimeUnit;
 
 @Component
 public class LocalFixedWindowLimiter implements RateLimiter{
     private final RateLimitPolicy rateLimitPolicy;
+    private final ConcurrentHashMap<String, List<WindowState>> counters = new ConcurrentHashMap<>();
 
     public LocalFixedWindowLimiter(RateLimitPolicy rateLimitPolicy){
         this.rateLimitPolicy = rateLimitPolicy;
     }
 
+    private record WindowState(int count, long expiresAtNanos){}
+
+
     @Override
     public RateLimitResult checkRequest(String key, RateLimitType type){
-        
+        String mapKey = type+":"+key;
+        List<FixedWindowPolicy> policies = rateLimitPolicy.returnFixedWindowPolicy(type);
+
+        //to satisfy the lambda due to it only accept FINAL reference of an object
+        AtomicReference<RateLimitResult> result = new AtomicReference<>();
+        counters.compute(mapKey, (k, states) ->{
+
+            List<WindowState> temp = new ArrayList<>();
+            long now = System.nanoTime();
+
+            //check current counters or current user attempts
+            for(int i = 0 ; i < policies.size(); i++){
+                if(states==null || now - states.get(i).expiresAtNanos() >= 0) temp.add(new WindowState(0, now));
+                else temp.add(states.get(i));
+            }
+            
+
+
+            boolean rejected = false;
+            long maxRetryNanoes = 0;
+
+            for(int i = 0 ; i< policies.size(); i++){
+                //if tries is equal or more than limit allow
+                if(temp.get(i).count() >= policies.get(i).limit()){
+                    rejected = true;
+                    maxRetryNanoes = Math.max(maxRetryNanoes, temp.get(i).expiresAtNanos()-now);
+                }
+            }
+
+            if(rejected){
+                long retryAfter = (long) Math.ceil(maxRetryNanoes / 1_000_000_000.0);
+                result.set(new RateLimitResult(false, retryAfter));
+                return states;
+            }
+
+
+            //if everything is still valid then add 1 request to the current
+            for(int i = 0 ; i< temp.size(); i++){
+                if(temp.get(i).count() == 0){
+                    long expiresAt = now + TimeUnit.SECONDS.toNanos(policies.get(i).windowSeconds());
+                    temp.set(i, new WindowState(1, expiresAt ));
+                }else{
+                    temp.set(i, new WindowState(temp.get(i).count()+1, temp.get(i).expiresAtNanos()));
+                }
+            }
+
+
+            result.set(new RateLimitResult(true,0));
+            return List.copyOf(temp);
+        });
+
+        return result.get();//return the result after lambda have done
     }
 }
