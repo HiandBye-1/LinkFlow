@@ -11,14 +11,32 @@ import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.TimeUnit;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.scheduling.annotation.Scheduled;
+import java.util.function.LongSupplier;
+
+
+
 @Component
 public class LocalFixedWindowLimiter implements RateLimiter{
     private final RateLimitPolicy rateLimitPolicy;
     private final ConcurrentHashMap<String, List<WindowState>> counters = new ConcurrentHashMap<>();
+    private final LongSupplier clock; //for better testing
+    
 
+    @Autowired // used to make 2 constructor
+    //normal: 1 parameter for normal operation;
     public LocalFixedWindowLimiter(RateLimitPolicy rateLimitPolicy){
-        this.rateLimitPolicy = rateLimitPolicy;
+        this(rateLimitPolicy, System::nanoTime);
     }
+
+    //Additonal: 2 parameter for testing to create artifical system time
+    LocalFixedWindowLimiter(RateLimitPolicy rateLimitPolicy, LongSupplier clock) {
+    this.rateLimitPolicy = rateLimitPolicy;
+    this.clock = clock;
+    }
+
+
 
     private record WindowState(int count, long expiresAtNanos){}
 
@@ -33,7 +51,9 @@ public class LocalFixedWindowLimiter implements RateLimiter{
         counters.compute(mapKey, (k, states) ->{
 
             List<WindowState> temp = new ArrayList<>();
-            long now = System.nanoTime();
+
+            //now format something like this 150_000_000_000
+            long now = clock.getAsLong(); //same as System.nanoTime();
 
             //check current counters or current user attempts
             for(int i = 0 ; i < policies.size(); i++){
@@ -62,6 +82,7 @@ public class LocalFixedWindowLimiter implements RateLimiter{
 
 
             //if everything is still valid then add 1 request to the current
+        
             for(int i = 0 ; i< temp.size(); i++){
                 if(temp.get(i).count() == 0){
                     long expiresAt = now + TimeUnit.SECONDS.toNanos(policies.get(i).windowSeconds());
@@ -77,5 +98,30 @@ public class LocalFixedWindowLimiter implements RateLimiter{
         });
 
         return result.get();//return the result after lambda have done
+    }
+
+
+    //fixed delay = how many seconds after the one before, initial delay = the delay time after the method first run
+    @Scheduled(fixedDelay = 60_000, initialDelay = 60_000)
+    public void cleanupExpiredWindows(){
+        for(String key: counters.keySet()){
+            counters.computeIfPresent(key, (k, states) ->{
+                long now = clock.getAsLong();
+
+                for(WindowState window: states){
+                    //still active
+                    if(now - window.expiresAtNanos() < 0) return states;
+                }
+
+                //if doen't return states yet meaning there all windows are invalid, 
+                // remove key
+                return null;
+
+            });
+        }
+    }
+
+    int storedIdentityCount(){//method for testing, check for all the keys
+        return counters.size();
     }
 }

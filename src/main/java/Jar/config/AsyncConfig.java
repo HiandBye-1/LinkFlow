@@ -7,6 +7,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
 @Configuration
+//to configure the Async process method
 @EnableAsync
 public class AsyncConfig {
     @Bean(name = "clickTaskExecutor")
