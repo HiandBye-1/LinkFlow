@@ -8,23 +8,33 @@ import Jar.ratelimit.policy.RateLimitPolicy;
 import Jar.ratelimit.policy.RateLimitType;
 import Jar.ratelimit.dto.RateLimitResult;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.TimeUnit;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import java.util.function.LongSupplier;
+import java.util.concurrent.Semaphore;
 
+import Jar.exception.LocalRateLimitCapacityException;
 
-
+/*local rate limiter for specific endpoints if redis is somehow down */
 @Component
 public class LocalFixedWindowLimiter implements RateLimiter{
+
+    private static final int MAX_CAPACITY = 100_000;
+    private final Semaphore capacity;
+
+
     private final RateLimitPolicy rateLimitPolicy;
     private final ConcurrentHashMap<String, List<WindowState>> counters = new ConcurrentHashMap<>();
     private final LongSupplier clock; //for better testing
     
 
-    @Autowired // used to make 2 constructor
+    @Autowired // used to let springboot which to use
+    // where we have more than 1 constructor
+
     //normal: 1 parameter for normal operation;
     public LocalFixedWindowLimiter(RateLimitPolicy rateLimitPolicy){
         this(rateLimitPolicy, System::nanoTime);
@@ -32,8 +42,16 @@ public class LocalFixedWindowLimiter implements RateLimiter{
 
     //Additonal: 2 parameter for testing to create artifical system time
     LocalFixedWindowLimiter(RateLimitPolicy rateLimitPolicy, LongSupplier clock) {
+        this(rateLimitPolicy, clock, MAX_CAPACITY);
+    }
+
+    //Additional: 3 param for testing the semaphore permit, this constructor 
+    // will set everything for constructor chaining above
+    LocalFixedWindowLimiter(RateLimitPolicy rateLimitPolicy, LongSupplier clock, int maxCapacity) {
     this.rateLimitPolicy = rateLimitPolicy;
     this.clock = clock;
+    if(maxCapacity <= 0) throw new IllegalArgumentException("ERROR: Semaphore is non-positive");
+    capacity= new Semaphore(maxCapacity);
     }
 
 
@@ -48,6 +66,8 @@ public class LocalFixedWindowLimiter implements RateLimiter{
 
         //to satisfy the lambda due to it only accept FINAL reference of an object
         AtomicReference<RateLimitResult> result = new AtomicReference<>();
+
+        //check all the windows if they're valid or not
         counters.compute(mapKey, (k, states) ->{
 
             List<WindowState> temp = new ArrayList<>();
@@ -92,9 +112,20 @@ public class LocalFixedWindowLimiter implements RateLimiter{
                 }
             }
 
+            //check for available permit(semaphore) before return the value
+            List<WindowState> updatedStates = List.copyOf(temp);
+            RateLimitResult verifiedResult = new RateLimitResult(true, 0);
 
-            result.set(new RateLimitResult(true,0));
-            return List.copyOf(temp);
+            //if key is not in the map yet && semphore doesn't have permit left then throw exception
+            //if avaiable using .tryAcquire then take the permit away using tryAcquire
+            if(states == null && !capacity.tryAcquire()){
+                throw new LocalRateLimitCapacityException("Local rate Limiter capacity is full");
+            }
+
+            result.set(verifiedResult);
+            
+            return updatedStates;
+
         });
 
         return result.get();//return the result after lambda have done
@@ -105,6 +136,8 @@ public class LocalFixedWindowLimiter implements RateLimiter{
     @Scheduled(fixedDelay = 60_000, initialDelay = 60_000)
     public void cleanupExpiredWindows(){
         for(String key: counters.keySet()){
+            //to use inside the lambda due to FINAL restriction
+            AtomicBoolean removed = new AtomicBoolean(false);
             counters.computeIfPresent(key, (k, states) ->{
                 long now = clock.getAsLong();
 
@@ -115,10 +148,14 @@ public class LocalFixedWindowLimiter implements RateLimiter{
 
                 //if doen't return states yet meaning there all windows are invalid, 
                 // remove key
+                removed.set(true);
                 return null;
 
             });
+
+            if(removed.get()) capacity.release(); //if the object have removed then return semaphore
         }
+
     }
 
     int storedIdentityCount(){//method for testing, check for all the keys
